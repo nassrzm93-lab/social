@@ -52,6 +52,8 @@ article.card{position:relative}button.x{position:absolute;top:8px;left:8px;borde
 .msg{align-items:flex-end;margin:4px 0}.msg.me{flex-direction:row-reverse}.msg.me .bubble{background:var(--main);color:#fff;cursor:pointer}.msg .bubble{cursor:pointer}
 .msg>.grow{display:flex;flex-direction:column;align-items:flex-start}.msg.me>.grow{align-items:flex-end}
 .send{position:sticky;bottom:0;background:var(--bg);padding:8px 0}
+.pic{display:block;max-width:100%;max-height:420px;border-radius:10px;margin:6px 0}
+select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
 </style>
 </head>
 <body>
@@ -91,6 +93,7 @@ const errors = {
 "auth/missing-password":"اكتب كلمة السر","auth/too-many-requests":"محاولات كتيرة، استنى شوي وجرب","auth/network-request-failed":"تأكد من الإنترنت","permission-denied":"ما عندك صلاحية (تأكد من نشر القواعد)"};
 const fail = e => say(errors[e.code] || "صار خطأ: " + (e.code || e.message));
 let me, users = {}, ships = [], notifs = [], subs = [], redraws = [], globals = [], signing = false;
+let blocked = new Set(), inbox = [];
 
 function el(tag, props = {}, ...kids) {
   const e = Object.assign(document.createElement(tag), props);
@@ -140,6 +143,44 @@ const saveUser = changes => {
   return setDoc(doc(db, "users", me), u);
 };
 
+function photo(file, max = 900) {
+  return new Promise((ok, no) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = el("canvas", {width:Math.round(img.width * s), height:Math.round(img.height * s)});
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      const out = c.toDataURL("image/jpeg", .7);
+      out.length > 600000 ? photo(file, max * .7).then(ok, no) : ok(out);
+    };
+    img.onerror = () => no(new Error("الصورة ما انقرأت"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+function attach() {
+  let value = "";
+  const preview = el("img", {className:"pic", hidden:true, title:"اكبس لإزالة الصورة"});
+  const set = v => { value = v; preview.src = v; preview.hidden = !v; };
+  preview.onclick = () => set("");
+  const pick = picker("📷", async f => set(await photo(f)));
+  pick.onclick = () => { pick.querySelector("input").value = ""; };
+  return {pick, preview, get:() => value, clear:() => set("")};
+}
+const friendIds = () => ships.filter(s => s.status === "accepted").map(s => s.users.find(u => u !== me));
+const unread = () => inbox.filter(c => c.from && c.from !== me && !blocked.has(c.from) && (c.createdAt?.toMillis() || 0) > (c.read?.[me]?.toMillis() || 0));
+async function block(id) {
+  if (!confirm("أكيد بدك تحظر " + nameOf(id) + "؟")) return;
+  const key = pair(id).join("_");
+  if (ships.some(s => s.id === key)) await deleteDoc(doc(db, "friendships", key));
+  await setDoc(doc(db, "users", me, "blocks", id), {at:serverTimestamp()});
+}
+async function report(type, target) {
+  const reason = prompt("شو سبب الإبلاغ؟");
+  if (!reason?.trim()) return;
+  await addDoc(collection(db, "reports"), {from:me, type, target, reason:reason.trim().slice(0, 500), createdAt:serverTimestamp()});
+  say("وصل الإبلاغ");
+}
 const EMOJIS = ["👍","❤️","😂","😮","😢","😡"];
 function reactionUI(ref, map = {}) {
   const all = Object.values(map);
@@ -164,7 +205,7 @@ function postCard(id) {
   const share = btn("مشاركة", async () => {
     const note = prompt("اكتب شي مع المشاركة (اختياري)", "");
     if (note === null) return;
-    await publish(note.trim().slice(0, 1000), p.shared || {uid:p.uid, name:nameOf(p.uid, p.name), text:p.text});
+    await publish(note.trim().slice(0, 1000), p.shared || {uid:p.uid, name:nameOf(p.uid, p.name), text:p.text, ...(p.img ? {img:p.img} : {})});
     notify(p.uid, "share");
     say("تمت المشاركة");
   }, "plain");
@@ -177,9 +218,9 @@ function postCard(id) {
         input.focus();
       }), (c.uid === me || p.uid === me) && btn("حذف", () => deleteDoc(c.ref)))));
   const drawComments = () => {
-    const ids = new Set(comments.map(c => c.id));
-    const tops = comments.filter(c => !ids.has(c.replyTo));
-    list.replaceChildren(...tops.flatMap(c => [row(c), ...comments.filter(r => r.replyTo === c.id).map(r => row(r, true))]));
+    const shown = comments.filter(c => !blocked.has(c.uid));
+    const ids = new Set(shown.map(c => c.id));
+    list.replaceChildren(...shown.filter(c => !ids.has(c.replyTo)).flatMap(c => [row(c), ...shown.filter(r => r.replyTo === c.id).map(r => row(r, true))]));
     toggle.textContent = "تعليق" + (comments.length ? " (" + comments.length + ")" : "");
   };
   form.onsubmit = async e => {
@@ -205,35 +246,48 @@ function postCard(id) {
   });
   const draw = () => {
     const liked = (p.likes || []).includes(me);
-    head.replaceChildren(avatar(p.uid), el("div", {}, link(p.uid, p.name), el("small", {textContent:when(p.createdAt) + (p.shared ? " (شارك منشور)" : "")})));
+    head.replaceChildren(avatar(p.uid), el("div", {}, link(p.uid, p.name), el("small", {textContent:when(p.createdAt) + (p.shared ? " (شارك منشور)" : "") + (p.aud === "friends" ? " 👥" : " 🌍")})));
     body.replaceChildren(el("div", {className:"text", textContent:p.text}));
     if (p.shared) body.append(el("div", {className:"quote"}, link(p.shared.uid, p.shared.name), el("div", {className:"text", textContent:p.shared.text})));
     like.textContent = (liked ? "♥" : "♡") + " أعجبني " + (p.likes?.length || "");
     like.classList.toggle("on", liked);
     del.hidden = p.uid !== me;
+    share.hidden = p.aud === "friends";
+    box.hidden = blocked.has(p.uid);
+    for (const src of [p.img, p.shared?.img]) if (src) body.append(el("img", {className:"pic", src}));
+    if (p.uid !== me) body.append(btn("إبلاغ", () => report("post", id), "plain"));
     drawComments();
   };
   return {box, update:x => { p = x; draw(); }, draw:() => p && draw()};
 }
-function publish(text, shared) {
-  const post = {uid:me, name:nameOf(me), text, createdAt:serverTimestamp()};
+function publish(text, shared, img, aud = "public") {
+  const post = {uid:me, name:nameOf(me), text, aud, createdAt:serverTimestamp()};
   if (shared) post.shared = shared;
+  if (img) post.img = img;
   return addDoc(collection(db, "posts"), post);
 }
 function composer() {
   const t = el("textarea", {rows:2, maxLength:1000, placeholder:"بماذا تفكر؟"});
-  return el("div", {className:"card"}, el("div", {className:"row"}, avatar(me), t), btn("نشر", async () => {
+  const a = attach();
+  const aud = el("select", {}, el("option", {value:"public", textContent:"🌍 للعامة"}), el("option", {value:"friends", textContent:"👥 للأصدقاء"}));
+  return el("div", {className:"card"}, el("div", {className:"row"}, avatar(me), t), a.preview, el("div", {className:"row"}, a.pick, aud, btn("نشر", async () => {
     const text = t.value.trim();
-    if (!text) return;
-    await publish(text);
+    if (!text && !a.get()) return;
+    await publish(text, null, a.get(), aud.value);
     t.value = "";
-  }, "primary"));
+    a.clear();
+  }, "primary")));
 }
-function feed(box, q) {
-  const cards = new Map();
+function queriesFor(id) {
+  const posts = collection(db, "posts"), own = where("uid", "==", id);
+  return [id === me || friendIds().includes(id) ? query(posts, own) : query(posts, own, where("aud", "==", "public"))];
+}
+function feed(box, queries) {
+  const cards = new Map(), parts = [];
   redraws.push(() => cards.forEach(c => c.draw()));
-  watch(q, s => {
-    const items = s.docs.map(d => ({id:d.id, ...data(d)})).sort(newest);
+  queries.forEach((q, n) => watch(q, s => {
+    parts[n] = s.docs.map(d => ({id:d.id, ...data(d)}));
+    const items = [...new Map(parts.flat().filter(Boolean).map(p => [p.id, p])).values()].sort(newest);
     cards.forEach((c, id) => { if (!items.some(i => i.id === id)) { c.box.remove(); cards.delete(id); } });
     items.forEach((p, i) => {
       if (!cards.has(p.id)) cards.set(p.id, postCard(p.id));
@@ -241,7 +295,7 @@ function feed(box, q) {
       c.update(p);
       if (box.children[i] !== c.box) box.insertBefore(c.box, box.children[i] || null);
     });
-  });
+  }));
 }
 
 async function removeChat(id) {
@@ -251,6 +305,7 @@ async function removeChat(id) {
 }
 function friendButtons(id) {
   const key = pair(id).join("_"), ref = doc(db, "friendships", key), f = ships.find(s => s.id === key);
+  if (blocked.has(id)) return [btn("إلغاء الحظر", () => deleteDoc(doc(db, "users", me, "blocks", id)))];
   if (!f) return [btn("إضافة صديق", async () => {
     await setDoc(ref, {users:pair(id), from:me, to:id, status:"pending"});
     notify(id, "request");
@@ -270,7 +325,7 @@ const pages = {
   home(view) {
     const box = el("div");
     view.append(composer(), box);
-    feed(box, query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(50)));
+    feed(box, [query(collection(db, "posts"), where("aud", "==", "public")), ...[me, ...friendIds()].flatMap(queriesFor)]);
   },
   friends(view) {
     const search = el("input", {placeholder:"دور على شخص بالاسم"});
@@ -282,7 +337,8 @@ const pages = {
       const groups = [
         ["طلبات الصداقة", ships.filter(s => s.status === "pending" && s.to === me).map(other)],
         ["أصدقائي", ships.filter(s => s.status === "accepted").map(other)],
-        ["أشخاص تانيين", Object.keys(users).filter(id => id !== me && !ships.some(s => s.users.includes(id) && (s.status === "accepted" || s.to === me)))]
+        ["أشخاص تانيين", Object.keys(users).filter(id => id !== me && !blocked.has(id) && !ships.some(s => s.users.includes(id) && (s.status === "accepted" || s.to === me)))],
+        ["المحظورين", [...blocked]]
       ];
       for (const [title, ids] of groups) {
         const list = ids.filter(id => nameOf(id).includes(search.value.trim()));
@@ -298,12 +354,12 @@ const pages = {
     let chats = [];
     view.append(el("h3", {textContent:"الدردشات"}), box);
     const draw = () => {
-      const shown = chats.filter(c => !c.cleared?.[me] || c.createdAt?.toMillis() > c.cleared[me].toMillis());
+      const shown = chats.filter(c => !c.users.some(u => blocked.has(u)) && (!c.cleared?.[me] || c.createdAt?.toMillis() > c.cleared[me].toMillis()));
       box.replaceChildren(...shown.map(c => {
         const id = c.users.find(u => u !== me);
         const del = btn("حذف الدردشة", () => removeChat(id));
         del.hidden = true;
-        return el("div", {className:"card row"}, avatar(id), el("a", {className:"who grow", href:"#chat-" + id}, el("div", {textContent:nameOf(id)}), el("small", {textContent:c.last + " | " + when(c.createdAt)})), del, btn("⋯", () => { del.hidden = !del.hidden; }, "plain"));
+        return el("div", {className:"card row"}, avatar(id), el("a", {className:"who grow", href:"#chat-" + id}, el("div", {textContent:nameOf(id)}), el("small", {textContent:(unread().some(u => u.users.join() === c.users.join()) ? "🔵 " : "") + c.last + " | " + when(c.createdAt)})), del, btn("⋯", () => { del.hidden = !del.hidden; }, "plain"));
       }));
       if (!shown.length) box.textContent = "ما في دردشات. افتح صفحة شخص واضغط مراسلة.";
     };
@@ -315,39 +371,51 @@ const pages = {
   },
   chat(view, id) {
     const ref = doc(db, "chats", pair(id).join("_"));
-    const box = el("div"), input = el("input", {placeholder:"Aa", maxLength:1000});
-    const form = el("form", {className:"row send"}, input, el("button", {className:"primary", textContent:"إرسال"}));
-    const del = btn("حذف الدردشة", () => removeChat(id));
-    del.hidden = true;
-    view.append(person(id, del, btn("⋯", () => { del.hidden = !del.hidden; }, "plain")), box, form);
-    let messages = [], cleared = 0;
-    const draw = () => box.replaceChildren(...messages.filter(m => m.createdAt.toMillis() > cleared).map(m => {
-      const mine = m.from === me;
-      const tools = el("div", {className:"mini", hidden:true}, ...reactionUI(m.ref, m.reactions), mine && btn("حذف الرسالة", async () => {
-        const last = m.id === messages.at(-1).id;
-        await deleteDoc(m.ref);
-        if (last) await updateDoc(ref, {last:"تم حذف رسالة"});
+    const box = el("div"), input = el("input", {placeholder:"Aa", maxLength:1000}), a = attach();
+    const form = el("form", {className:"send"}, a.preview, el("div", {className:"row"}, a.pick, input, el("button", {className:"primary", textContent:"إرسال"})));
+    const more = [btn("حذف الدردشة", () => removeChat(id)), btn("حظر", () => block(id)), btn("إبلاغ", () => report("user", id))];
+    more.forEach(b => { b.hidden = true; });
+    view.append(person(id, btn("⋯", () => more.forEach(b => { b.hidden = !b.hidden; }), "plain")), el("div", {}, ...more), box, form);
+    let messages = [], chat = null;
+    const markRead = () => {
+      if (document.visibilityState === "visible" && location.hash === "#chat-" + id && unread().some(c => c.from === id)) updateDoc(ref, {["read." + me]:serverTimestamp()}).catch(fail);
+    };
+    const draw = () => {
+      form.hidden = blocked.has(id);
+      const cleared = chat?.cleared?.[me]?.toMillis() || 0, seen = chat?.read?.[id]?.toMillis() || 0;
+      const visible = messages.filter(m => m.createdAt.toMillis() > cleared);
+      box.replaceChildren(...visible.map((m, i) => {
+        const mine = m.from === me;
+        const tools = el("div", {className:"mini", hidden:true}, ...reactionUI(m.ref, m.reactions), mine && btn("حذف الرسالة", async () => {
+          const last = m.id === messages.at(-1).id;
+          await deleteDoc(m.ref);
+          if (last) await updateDoc(ref, {last:"تم حذف رسالة"});
+        }));
+        const bubble = el("div", {className:"bubble", title:when(m.createdAt), onclick:() => { tools.hidden = !tools.hidden; }}, m.img && el("img", {className:"pic", src:m.img}), m.text);
+        const chips = Object.values(m.reactions || {});
+        const status = mine && i === visible.length - 1 && el("small", {textContent:seen >= m.createdAt.toMillis() ? "✓✓ تمت القراءة" : "✓ تم الإرسال"});
+        return el("div", {className:"msg" + (mine ? " me" : "")}, !mine && smallAvatar(id), el("div", {className:"grow"}, bubble, chips.length && el("small", {textContent:chips.join("")}), status, tools));
       }));
-      const bubble = el("div", {className:"bubble", textContent:m.text, title:when(m.createdAt), onclick:() => { tools.hidden = !tools.hidden; }});
-      const chips = Object.values(m.reactions || {});
-      return el("div", {className:"msg" + (mine ? " me" : "")}, !mine && smallAvatar(id), el("div", {className:"grow"}, bubble, chips.length && el("small", {textContent:chips.join("")}), tools));
-    }));
-    redraws.push(draw);
-    watch(ref, s => { cleared = s.data()?.cleared?.[me]?.toMillis() || 0; draw(); });
+    };
+    redraws.push(() => { draw(); markRead(); });
+    document.onvisibilitychange = markRead;
+    watch(ref, s => { chat = s.exists() ? data(s) : null; draw(); });
     watch(query(collection(ref, "messages"), orderBy("createdAt")), s => {
       const grew = s.docs.length > messages.length;
       messages = s.docs.map(d => ({id:d.id, ref:d.ref, ...data(d)}));
       draw();
+      markRead();
       if (grew) form.scrollIntoView({block:"end"});
     });
     form.onsubmit = async e => {
       e.preventDefault();
-      const text = input.value.trim();
-      if (!text) return;
+      const text = input.value.trim(), img = a.get();
+      if (!text && !img) return;
       input.value = "";
+      a.clear();
       try {
-        await setDoc(ref, {users:pair(id), last:text.slice(0, 80), createdAt:serverTimestamp()}, {merge:true});
-        await addDoc(collection(ref, "messages"), {from:me, text, createdAt:serverTimestamp()});
+        await setDoc(ref, {users:pair(id), from:me, last:text.slice(0, 80) || "📷 صورة", createdAt:serverTimestamp()}, {merge:true});
+        await addDoc(collection(ref, "messages"), {from:me, text, createdAt:serverTimestamp(), ...(img ? {img} : {})});
       } catch (err) { input.value = text; fail(err); }
     };
   },
@@ -376,11 +444,11 @@ const pages = {
           await setDoc(doc(db, "covers", me), {img});
           cover.style.backgroundImage = `url(${img})`;
         }), " ", el("a", {href:"#settings", textContent:"تعديل الاسم والنبذة"})
-      ] : [...friendButtons(id), btn("مراسلة", () => location.hash = "chat-" + id)]));
+      ] : (blocked.has(id) ? friendButtons(id) : [...friendButtons(id), btn("مراسلة", () => location.hash = "chat-" + id), btn("حظر", () => block(id), "plain"), btn("إبلاغ", () => report("user", id), "plain")])]));
     redraws.push(draw);
     draw();
     getDoc(doc(db, "covers", id)).then(c => { if (c.exists()) cover.style.backgroundImage = `url(${c.data().img})`; }).catch(fail);
-    feed(box, query(collection(db, "posts"), where("uid", "==", id)));
+    if (!blocked.has(id)) feed(box, queriesFor(id));
   },
   settings(view) {
     const name = el("input", {value:nameOf(me), maxLength:80});
@@ -422,8 +490,10 @@ function route() {
 function chrome() {
   $("mine").replaceChildren(avatar(me));
   $("myprofile").href = "#u-" + me;
-  const count = notifs.filter(n => !n.read).length;
+  const count = notifs.filter(n => !n.read).length, news = unread().length;
   document.querySelector('nav a[href="#notifs"]').textContent = "الإشعارات" + (count ? " (" + count + ")" : "");
+  document.querySelector('nav a[href="#chats"]').textContent = "المراسلات" + (news ? " (" + news + ")" : "");
+  document.title = (count + news ? "(" + (count + news) + ") " : "") + "منصتي";
 }
 const refresh = () => { chrome(); redraws.forEach(f => f()); };
 
@@ -440,6 +510,7 @@ onAuthStateChanged(auth, async user => {
     if (!(await getDoc(mine)).exists() && !signing) await setDoc(mine, {name:(user.displayName || "مستخدم").slice(0, 80), bio:"", photo:""});
   } catch (e) { fail(e); }
   let ready = false;
+  blocked = new Set(); inbox = [];
   globals = [
     onSnapshot(collection(db, "users"), s => {
       users = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
@@ -449,7 +520,22 @@ onAuthStateChanged(auth, async user => {
       chrome();
       route();
     }, fail),
-    onSnapshot(query(collection(db, "friendships"), where("users", "array-contains", me)), s => { ships = s.docs.map(d => ({id:d.id, ...d.data()})); refresh(); }, fail),
+    onSnapshot(query(collection(db, "friendships"), where("users", "array-contains", me)), s => {
+      const before = friendIds().join();
+      ships = s.docs.map(d => ({id:d.id, ...d.data()}));
+      if (ready && before !== friendIds().join()) route(); else refresh();
+    }, fail),
+    onSnapshot(collection(db, "users", me, "blocks"), s => {
+      blocked = new Set(s.docs.map(d => d.id));
+      if (ready) { chrome(); route(); }
+    }, fail),
+    onSnapshot(query(collection(db, "chats"), where("users", "array-contains", me)), s => {
+      const old = new Set(unread().map(c => c.from + c.createdAt.toMillis()));
+      inbox = s.docs.map(data);
+      const fresh = unread().find(c => !old.has(c.from + c.createdAt.toMillis()) && location.hash !== "#chat-" + c.from);
+      if (fresh) say("💬 رسالة جديدة من " + nameOf(fresh.from));
+      refresh();
+    }, fail),
     onSnapshot(query(collection(db, "users", me, "notifications"), orderBy("createdAt", "desc"), limit(30)), s => { notifs = s.docs.map(d => ({id:d.id, ...data(d)})); refresh(); }, fail)
   ];
 });
