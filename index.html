@@ -4,244 +4,425 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>منصتي</title>
-<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@700&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#e9eef6;--card:#fff;--ink:#172554;--soft:#5b6785;--main:#3730a3;--like:#be123c;--line:#cfd7e6}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1528;--card:#1b2340;--ink:#e8ecf8;--soft:#a3aecb;--main:#6366f1;--like:#fb7185;--line:#333d61}}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-body{font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;background:var(--bg);color:var(--ink);max-width:600px;margin:auto;padding:0 14px 40px;line-height:1.7}
-header{display:flex;align-items:center;gap:8px;padding:12px 0}
-h1,h2{font-family:Alexandria,system-ui,sans-serif;margin:0}
-h1{flex:1;font-size:1.6rem}
-input,textarea,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:9px 14px}
-input,textarea{width:100%;margin:4px 0}
-button{cursor:pointer}
-button.primary{background:var(--main);color:#fff;border:0}
-button.link{background:none;border:0;padding:4px 6px;color:var(--soft)}
-button.name{color:var(--ink);font-weight:600}
-button.liked{color:var(--like);font-weight:600}
-:focus-visible{outline:3px solid var(--main);outline-offset:2px}
-.post{background:var(--card);padding:12px 14px;border-radius:22px 4px 22px 22px;margin:12px 0}
-.text{white-space:pre-wrap;overflow-wrap:anywhere}
-small{color:var(--soft)}
-.comment{border-top:1px solid var(--line);padding:6px 0}
-form{display:flex;gap:6px;align-items:center}
-#profile{padding:10px 0;overflow-wrap:anywhere}
-#error{color:var(--like)}
+:root{color-scheme:light;--bg:#eef0f5;--card:#fff;--ink:#17191f;--soft:#626a7a;--main:#1860e8;--line:#dde0e8}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#16171b;--card:#232529;--ink:#e9eaee;--soft:#a5aab5;--main:#4b8bff;--line:#3a3d44}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+header{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line)}
+.bar,nav,.row{display:flex;align-items:center;gap:8px}
+.bar{padding:8px 12px;max-width:620px;margin:auto}
+.brand{flex:1;color:var(--main);font-size:1.6rem;font-weight:800}
+nav{max-width:620px;margin:auto;gap:0}
+nav a{flex:1;text-align:center;padding:8px 2px;color:var(--soft);text-decoration:none;font-size:.85rem;border-bottom:3px solid transparent}
+nav a.on{color:var(--main);border-color:var(--main);font-weight:700}
+main,#auth{max-width:620px;margin:auto;padding:10px}
+#auth{max-width:380px;text-align:center;padding-top:40px}
+#side{position:fixed;inset:0 0 0 auto;width:250px;background:var(--card);z-index:3;padding:16px;box-shadow:0 0 30px #0006}
+#side a,#side button{display:block;width:100%;text-align:start;margin:6px 0;color:var(--ink);text-decoration:none;padding:10px}
+input,textarea,button,.file{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px}
+input,textarea{width:100%;margin:4px 0;min-width:0}
+button,.file{cursor:pointer}
+button.primary{background:var(--main);color:#fff;border:0;font-weight:700;white-space:nowrap}
+button.plain,#side button{border:0;background:none;color:var(--soft)}
+button.on{color:var(--main);font-weight:700}
+.card{background:var(--card);border-radius:12px;padding:12px;margin:10px 0;border:1px solid var(--line)}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.av{width:42px;height:42px;border-radius:50%;background:var(--main);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;overflow:hidden;flex:none;text-decoration:none}
+.av img{width:100%;height:100%;object-fit:cover}
+.av.big{width:110px;height:110px;font-size:2.4rem;border:4px solid var(--card);margin-top:-60px}
+.cover{height:180px;margin:-12px -12px 0;border-radius:12px 12px 0 0;background:linear-gradient(120deg,#1860e8,#7c9cff) center/cover}
+.center{text-align:center}.grow{flex:1;min-width:0}
+.who{color:var(--ink);font-weight:700;text-decoration:none}
+small{color:var(--soft);display:block}
+.quote{border:1px solid var(--line);border-radius:10px;padding:8px}
+.actions{display:flex;border-top:1px solid var(--line)}.actions button{flex:1}
+.mine{background:var(--main);color:#fff;margin-inline-start:40px}.mine small{color:#fff}
+#msg{text-align:center;color:var(--main);font-weight:700;padding:0 10px}
 </style>
 </head>
 <body>
-<header><h1>منصتي</h1>
-<button id="home" class="link" hidden>الرئيسية</button>
-<button id="me" class="link" hidden>صفحتي</button>
-<button id="logout" class="link" hidden>خروج</button></header>
-<p id="error" role="alert"></p>
-<section id="auth" hidden>
-<input id="name" maxlength="80" placeholder="الاسم (للحساب الجديد)">
-<input id="email" type="email" placeholder="الإيميل">
-<input id="password" type="password" placeholder="كلمة السر (6 أحرف على الأقل)">
-<button id="login" class="primary">دخول</button>
-<button id="signup">حساب جديد</button>
-</section>
-<main id="app" hidden>
-<section id="profile" hidden>
-<h2 id="pname"></h2>
-<p id="pbio" class="text"></p>
-<form id="bioform"><input id="bio" maxlength="200" placeholder="اكتب نبذة عنك"><button class="primary">حفظ</button></form>
-</section>
-<section id="composer">
-<textarea id="text" rows="3" maxlength="1000" placeholder="شو عم تفكر؟"></textarea>
-<button id="publish" class="primary">نشر</button>
-</section>
-<p id="empty" hidden>ما في منشورات لسا.</p>
-<div id="feed"></div>
-</main>
+<div id="auth" hidden>
+<h1 class="brand">منصتي</h1>
+<form id="authform" class="card">
+<input id="name" maxlength="80" placeholder="اسم المستخدم" hidden>
+<input id="email" type="email" required placeholder="الإيميل" autocomplete="email">
+<input id="password" type="password" placeholder="كلمة السر">
+<button id="submit" class="primary">دخول</button>
+<button type="button" id="forgot" class="plain">نسيت كلمة السر؟</button>
+<hr>
+<button type="button" id="mode">إنشاء حساب جديد</button>
+</form>
+</div>
+<header id="top" hidden>
+<div class="bar"><button id="menu" class="plain" aria-label="القائمة">☰</button><span class="brand">منصتي</span><span id="mine"></span></div>
+<nav><a href="#home">اليوميات</a><a href="#friends">الأصدقاء</a><a href="#chats">المراسلات</a><a href="#notifs">الإشعارات</a></nav>
+</header>
+<aside id="side" hidden><a id="myprofile">صفحتي الشخصية</a><a href="#settings">الإعدادات</a><button id="logout">تسجيل الخروج</button></aside>
+<p id="msg" role="status"></p>
+<main id="view"></main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove, query, where, orderBy, limit, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-
-const app = initializeApp({
-  apiKey: "AIzaSyAx-9opPItKOBPfTwcFCNgxomcUqWJxV9c",
-  authDomain: "social-5e0e6.firebaseapp.com",
-  projectId: "social-5e0e6",
-  storageBucket: "social-5e0e6.firebasestorage.app",
-  messagingSenderId: "660171427069",
-  appId: "1:660171427069:web:3ad3c946cf7390952f4294"
-});
-const auth = getAuth(app);
-const db = getFirestore(app);
+const app = initializeApp({apiKey:"AIzaSyAx-9opPItKOBPfTwcFCNgxomcUqWJxV9c",authDomain:"social-5e0e6.firebaseapp.com",projectId:"social-5e0e6",storageBucket:"social-5e0e6.firebasestorage.app",messagingSenderId:"660171427069",appId:"1:660171427069:web:3ad3c946cf7390952f4294"});
+const auth = getAuth(app), db = getFirestore(app);
+auth.languageCode = "ar";
 const $ = id => document.getElementById(id);
-const showError = e => $("error").textContent = e ? "صار خطأ: " + (e.code || e.message) : "";
-const cards = new Map();
-let stopFeed, newName = "", view = 0;
-const myName = () => auth.currentUser.displayName || newName || "مستخدم";
-const when = t => t ? t.toDate().toLocaleString("ar") : "";
+const say = t => $("msg").textContent = t || "";
+const errors = {
+"auth/invalid-credential":"الإيميل أو كلمة السر غلط","auth/wrong-password":"كلمة السر غلط","auth/user-not-found":"ما في حساب بهاد الإيميل",
+"auth/invalid-email":"صيغة الإيميل غلط","auth/email-already-in-use":"هاد الإيميل مسجل من قبل","auth/weak-password":"كلمة السر لازم 6 أحرف على الأقل",
+"auth/missing-password":"اكتب كلمة السر","auth/too-many-requests":"محاولات كتيرة، استنى شوي وجرب","auth/network-request-failed":"تأكد من الإنترنت","permission-denied":"ما عندك صلاحية (تأكد من نشر القواعد)"};
+const fail = e => say(errors[e.code] || "صار خطأ: " + (e.code || e.message));
+let me, users = {}, ships = [], notifs = [], subs = [], redraws = [], globals = [], signing = false;
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter(Boolean));
   return e;
 }
-const nameButton = (uid, name) => {
-  const b = el("button", "link name", name);
-  b.onclick = () => location.hash = "u-" + uid;
-  return b;
+const btn = (text, fn, cls = "") => el("button", {type:"button", textContent:text, className:cls, onclick:() => Promise.resolve(fn()).catch(fail)});
+const nameOf = (id, old) => users[id]?.name || old || "مستخدم";
+function avatar(id, big) {
+  const a = el("a", {href:"#u-" + id, className:"av" + (big ? " big" : "")});
+  if (users[id]?.photo) a.append(el("img", {src:users[id].photo, alt:nameOf(id)}));
+  else a.textContent = nameOf(id)[0];
+  return a;
+}
+const link = (id, old) => el("a", {href:"#u-" + id, className:"who", textContent:nameOf(id, old)});
+const when = t => t ? t.toDate().toLocaleString("ar") : "";
+const data = d => d.data({serverTimestamps:"estimate"});
+const newest = (a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0);
+const pair = id => [me, id].sort();
+const watch = (q, fn) => subs.push(onSnapshot(q, fn, fail));
+const notify = (to, type, key) => {
+  if (to === me) return;
+  const ref = key ? doc(db, "users", to, "notifications", key) : doc(collection(db, "users", to, "notifications"));
+  setDoc(ref, {from:me, type, read:false, createdAt:serverTimestamp()}).catch(() => {});
 };
 
-function makeCard(id) {
-  const ref = doc(db, "posts", id);
-  const box = el("article", "post");
-  const head = el("div"), body = el("div", "text"), bar = el("div");
-  const like = el("button", "link"), toggle = el("button", "link", "التعليقات"), del = el("button", "link", "حذف");
-  const area = el("div"), list = el("div"), form = el("form"), input = el("input");
-  input.placeholder = "اكتب تعليق";
-  input.maxLength = 500;
-  form.append(input, el("button", "primary", "علّق"));
-  area.append(list, form);
-  area.hidden = true;
-  bar.append(like, toggle, del);
-  box.append(head, body, bar, area);
-  const card = { box, stop: null, data: null };
+function shrink(file, w, h) {
+  return new Promise((ok, no) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = el("canvas", {width:w, height:h}), s = Math.max(w / img.width, h / img.height);
+      c.getContext("2d").drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s);
+      URL.revokeObjectURL(img.src);
+      ok(c.toDataURL("image/jpeg", .75));
+    };
+    img.onerror = () => no(new Error("الصورة ما انقرأت"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+function picker(label, fn) {
+  const input = el("input", {type:"file", accept:"image/*", hidden:true});
+  input.onchange = () => input.files[0] && fn(input.files[0]).catch(fail);
+  return el("label", {className:"file", textContent:label}, input);
+}
+const saveUser = changes => {
+  const u = {name:nameOf(me), bio:(users[me]?.bio || "").slice(0, 100), photo:users[me]?.photo || "", ...changes};
+  return setDoc(doc(db, "users", me), u);
+};
 
-  like.onclick = () => {
-    const me = auth.currentUser.uid;
-    const liked = (card.data.likes || []).includes(me);
-    updateDoc(ref, { likes: liked ? arrayRemove(me) : arrayUnion(me) }).catch(showError);
-  };
-  del.onclick = () => { deleteDoc(ref).catch(showError); };
-  toggle.onclick = () => {
+function postCard(id) {
+  const ref = doc(db, "posts", id);
+  const head = el("div", {className:"row"}), body = el("div"), list = el("div");
+  const input = el("input", {placeholder:"اكتب تعليق", maxLength:500});
+  const form = el("form", {className:"row"}, input, el("button", {className:"primary", textContent:"علّق"}));
+  const area = el("div", {hidden:true}, list, form);
+  let p, opened = false;
+  const like = btn("", async () => {
+    const liked = (p.likes || []).includes(me);
+    await updateDoc(ref, {likes:liked ? arrayRemove(me) : arrayUnion(me)});
+    if (!liked) notify(p.uid, "like", "like_" + id + "_" + me);
+  }, "plain");
+  const toggle = btn("تعليق", () => {
     area.hidden = !area.hidden;
-    if (area.hidden || card.stop) return;
-    card.stop = onSnapshot(query(collection(ref, "comments"), orderBy("createdAt")), snap => {
-      list.replaceChildren(...snap.docs.map(d => {
-        const c = d.data({ serverTimestamps: "estimate" });
-        const row = el("div", "comment");
-        row.append(nameButton(c.uid, c.name), el("small", "", when(c.createdAt)), el("div", "text", c.text));
-        const me = auth.currentUser?.uid;
-        if (c.uid === me || card.data.uid === me) {
-          const x = el("button", "link", "حذف التعليق");
-          x.onclick = () => deleteDoc(d.ref).catch(showError);
-          row.append(x);
-        }
-        return row;
-      }));
-    }, showError);
-  };
+    if (opened) return;
+    opened = true;
+    watch(query(collection(ref, "comments"), orderBy("createdAt")), s => list.replaceChildren(...s.docs.map(d => {
+      const c = data(d);
+      return el("div", {className:"quote"}, link(c.uid, c.name), el("small", {textContent:when(c.createdAt)}), el("div", {className:"text", textContent:c.text}),
+        (c.uid === me || p.uid === me) && btn("حذف", () => deleteDoc(d.ref), "plain"));
+    })));
+  }, "plain");
+  const share = btn("مشاركة", async () => {
+    const note = prompt("اكتب شي مع المشاركة (اختياري)", "");
+    if (note === null) return;
+    const src = p.shared || {uid:p.uid, name:nameOf(p.uid, p.name), text:p.text};
+    await publish(note.trim().slice(0, 1000), src);
+    notify(p.uid, "share");
+    say("تمت المشاركة");
+  }, "plain");
   form.onsubmit = async e => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
     input.value = "";
     try {
-      await addDoc(collection(ref, "comments"), { uid: auth.currentUser.uid, name: myName(), text, createdAt: serverTimestamp() });
-    } catch (err) { input.value = text; showError(err); }
+      await addDoc(collection(ref, "comments"), {uid:me, name:nameOf(me), text, createdAt:serverTimestamp()});
+      notify(p.uid, "comment");
+    } catch (err) { input.value = text; fail(err); }
   };
-  card.update = p => {
-    card.data = p;
-    const me = auth.currentUser.uid, likes = p.likes || [];
-    head.replaceChildren(nameButton(p.uid, p.name), el("small", "", when(p.createdAt)));
-    body.textContent = p.text;
-    like.textContent = (likes.includes(me) ? "♥ " : "♡ ") + likes.length;
-    like.classList.toggle("liked", likes.includes(me));
-    like.setAttribute("aria-label", "إعجاب " + likes.length);
+  const del = btn("حذف المنشور", () => confirm("أكيد بدك تحذفه؟") && deleteDoc(ref), "plain");
+  const box = el("article", {className:"card"}, head, body, el("div", {className:"actions"}, like, toggle, share), del, area);
+  const draw = () => {
+    const liked = (p.likes || []).includes(me);
+    head.replaceChildren(avatar(p.uid), el("div", {}, link(p.uid, p.name), el("small", {textContent:when(p.createdAt) + (p.shared ? " (شارك منشور)" : "")})));
+    body.replaceChildren(el("div", {className:"text", textContent:p.text}));
+    if (p.shared) body.append(el("div", {className:"quote"}, link(p.shared.uid, p.shared.name), el("div", {className:"text", textContent:p.shared.text})));
+    like.textContent = (liked ? "♥" : "♡") + " أعجبني " + (p.likes?.length || "");
+    like.classList.toggle("on", liked);
     del.hidden = p.uid !== me;
   };
-  return card;
+  return {box, update:x => { p = x; draw(); }, draw:() => p && draw()};
 }
-
-function clearFeed() {
-  stopFeed?.();
-  cards.forEach(c => c.stop?.());
-  cards.clear();
-  $("feed").replaceChildren();
-  $("empty").hidden = true;
+function publish(text, shared) {
+  const post = {uid:me, name:nameOf(me), text, createdAt:serverTimestamp()};
+  if (shared) post.shared = shared;
+  return addDoc(collection(db, "posts"), post);
 }
-
-async function render() {
-  const user = auth.currentUser;
-  const current = ++view;
-  clearFeed();
-  showError();
-  $("auth").hidden = !!user;
-  for (const id of ["app", "home", "me", "logout"]) $(id).hidden = !user;
-  if (!user) return;
-  const uid = location.hash.startsWith("#u-") ? location.hash.slice(3) : "";
-  $("profile").hidden = !uid;
-  $("composer").hidden = !!uid;
-  $("pname").textContent = uid === user.uid ? myName() : "";
-  $("pbio").textContent = "";
-  $("bio").value = "";
-  $("bioform").hidden = uid !== user.uid;
-
-  const posts = collection(db, "posts");
-  const q = uid ? query(posts, where("uid", "==", uid)) : query(posts, orderBy("createdAt", "desc"), limit(50));
-  stopFeed = onSnapshot(q, snap => {
-    const items = snap.docs.map(d => ({ id: d.id, p: d.data({ serverTimestamps: "estimate" }) }));
-    items.sort((a, b) => b.p.createdAt.toMillis() - a.p.createdAt.toMillis());
-    const ids = new Set(items.map(i => i.id));
-    cards.forEach((c, id) => {
-      if (!ids.has(id)) { c.stop?.(); c.box.remove(); cards.delete(id); }
-    });
-    items.forEach(({ id, p }, i) => {
-      if (!cards.has(id)) cards.set(id, makeCard(id));
-      const c = cards.get(id);
+function composer() {
+  const t = el("textarea", {rows:2, maxLength:1000, placeholder:"بماذا تفكر؟"});
+  return el("div", {className:"card"}, el("div", {className:"row"}, avatar(me), t), btn("نشر", async () => {
+    const text = t.value.trim();
+    if (!text) return;
+    await publish(text);
+    t.value = "";
+  }, "primary"));
+}
+function feed(box, q) {
+  const cards = new Map();
+  redraws.push(() => cards.forEach(c => c.draw()));
+  watch(q, s => {
+    const items = s.docs.map(d => ({id:d.id, ...data(d)})).sort(newest);
+    cards.forEach((c, id) => { if (!items.some(i => i.id === id)) { c.box.remove(); cards.delete(id); } });
+    items.forEach((p, i) => {
+      if (!cards.has(p.id)) cards.set(p.id, postCard(p.id));
+      const c = cards.get(p.id);
       c.update(p);
-      if ($("feed").children[i] !== c.box) $("feed").insertBefore(c.box, $("feed").children[i] || null);
+      if (box.children[i] !== c.box) box.insertBefore(c.box, box.children[i] || null);
     });
-    $("empty").hidden = items.length > 0;
-    if (uid && !$("pname").textContent && items[0]) $("pname").textContent = items[0].p.name;
-  }, showError);
-
-  if (!uid) return;
-  try {
-    const info = (await getDoc(doc(db, "users", uid))).data();
-    if (current !== view || !info) return;
-    $("pname").textContent = info.name;
-    $("pbio").textContent = info.bio;
-    $("bio").value = info.bio;
-  } catch (e) { showError(e); }
+  });
 }
 
-$("login").onclick = () => {
-  showError();
-  signInWithEmailAndPassword(auth, $("email").value, $("password").value).catch(showError);
+function friendButtons(id) {
+  const key = pair(id).join("_"), ref = doc(db, "friendships", key), f = ships.find(s => s.id === key);
+  if (!f) return [btn("إضافة صديق", async () => {
+    await setDoc(ref, {users:pair(id), from:me, to:id, status:"pending"});
+    notify(id, "request");
+  }, "primary")];
+  if (f.status === "accepted") return [btn("إلغاء الصداقة", () => confirm("أكيد؟") && deleteDoc(ref))];
+  if (f.from === me) return [btn("إلغاء الطلب", () => deleteDoc(ref))];
+  return [btn("قبول", async () => { await updateDoc(ref, {status:"accepted"}); notify(id, "accept"); }, "primary"), btn("رفض", () => deleteDoc(ref))];
+}
+const person = (id, ...extra) => el("div", {className:"card row"}, avatar(id), el("div", {className:"grow"}, link(id), el("small", {textContent:users[id]?.bio || ""})), ...extra);
+function section(view, title) {
+  const box = el("div");
+  view.append(el("h3", {textContent:title}), box);
+  return box;
+}
+
+const pages = {
+  home(view) {
+    const box = el("div");
+    view.append(composer(), box);
+    feed(box, query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(50)));
+  },
+  friends(view) {
+    const search = el("input", {placeholder:"دور على شخص بالاسم"});
+    const box = el("div");
+    view.append(search, box);
+    const draw = () => {
+      box.replaceChildren();
+      const other = s => s.users.find(u => u !== me);
+      const groups = [
+        ["طلبات الصداقة", ships.filter(s => s.status === "pending" && s.to === me).map(other)],
+        ["أصدقائي", ships.filter(s => s.status === "accepted").map(other)],
+        ["أشخاص تانيين", Object.keys(users).filter(id => id !== me && !ships.some(s => s.users.includes(id) && (s.status === "accepted" || s.to === me)))]
+      ];
+      for (const [title, ids] of groups) {
+        const list = ids.filter(id => nameOf(id).includes(search.value.trim()));
+        if (list.length) section(box, title).append(...list.map(id => person(id, ...friendButtons(id))));
+      }
+    };
+    search.oninput = draw;
+    redraws.push(draw);
+    draw();
+  },
+  chats(view) {
+    const box = el("div");
+    let chats = [];
+    view.append(el("p", {textContent:"لتبدأ محادثة، افتح صفحة الشخص واضغط مراسلة."}), box);
+    const draw = () => box.replaceChildren(...chats.map(c => {
+      const id = c.users.find(u => u !== me);
+      return el("div", {className:"card row"}, avatar(id), el("a", {className:"who grow", href:"#chat-" + id}, el("div", {textContent:nameOf(id)}), el("small", {textContent:c.last})));
+    }));
+    redraws.push(draw);
+    watch(query(collection(db, "chats"), where("users", "array-contains", me)), s => {
+      chats = s.docs.map(data).sort(newest);
+      draw();
+    });
+  },
+  chat(view, id) {
+    const ref = doc(db, "chats", pair(id).join("_"));
+    const box = el("div"), input = el("input", {placeholder:"اكتب رسالة", maxLength:1000});
+    const form = el("form", {className:"row"}, input, el("button", {className:"primary", textContent:"إرسال"}));
+    view.append(person(id), box, form);
+    watch(query(collection(ref, "messages"), orderBy("createdAt")), s => {
+      box.replaceChildren(...s.docs.map(d => {
+        const m = data(d);
+        return el("div", {className:"card" + (m.from === me ? " mine" : "")}, el("div", {className:"text", textContent:m.text}), el("small", {textContent:when(m.createdAt)}));
+      }));
+      form.scrollIntoView({block:"end"});
+    });
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      try {
+        await setDoc(ref, {users:pair(id), last:text.slice(0, 80), createdAt:serverTimestamp()});
+        await addDoc(collection(ref, "messages"), {from:me, text, createdAt:serverTimestamp()});
+      } catch (err) { input.value = text; fail(err); }
+    };
+  },
+  notifs(view) {
+    const box = el("div");
+    view.append(box);
+    const texts = {like:"أعجب بمنشورك", comment:"علّق على منشورك", share:"شارك منشورك", request:"بعتلك طلب صداقة", accept:"قبل طلب صداقتك"};
+    const draw = () => {
+      box.replaceChildren(...notifs.map(n => el("div", {className:"card row"}, avatar(n.from), el("div", {className:"grow"}, link(n.from), " " + texts[n.type], el("small", {textContent:when(n.createdAt)})), n.type === "request" && el("a", {href:"#friends", textContent:"عرض"}))));
+      if (!notifs.length) box.textContent = "ما في إشعارات لسا.";
+      notifs.filter(n => !n.read).forEach(n => updateDoc(doc(db, "users", me, "notifications", n.id), {read:true}).catch(fail));
+    };
+    redraws.push(draw);
+    draw();
+  },
+  u(view, id) {
+    const cover = el("div", {className:"cover"}), info = el("div", {className:"center"}), box = el("div");
+    view.append(el("div", {className:"card"}, cover, info));
+    if (id === me) view.append(composer());
+    view.append(box);
+    const draw = () => info.replaceChildren(avatar(id, true), el("h2", {textContent:nameOf(id)}), el("div", {className:"text", textContent:users[id]?.bio || ""}),
+      ...(id === me ? [
+        picker("تغيير الصورة", async f => saveUser({photo:await shrink(f, 160, 160)})), " ",
+        picker("تغيير الغلاف", async f => {
+          const img = await shrink(f, 900, 340);
+          await setDoc(doc(db, "covers", me), {img});
+          cover.style.backgroundImage = `url(${img})`;
+        }), " ", el("a", {href:"#settings", textContent:"تعديل الاسم والنبذة"})
+      ] : [...friendButtons(id), btn("مراسلة", () => location.hash = "chat-" + id)]));
+    redraws.push(draw);
+    draw();
+    getDoc(doc(db, "covers", id)).then(c => { if (c.exists()) cover.style.backgroundImage = `url(${c.data().img})`; }).catch(fail);
+    feed(box, query(collection(db, "posts"), where("uid", "==", id)));
+  },
+  settings(view) {
+    const name = el("input", {value:nameOf(me), maxLength:80});
+    const bio = el("input", {value:(users[me]?.bio || "").slice(0, 100), maxLength:100, placeholder:"نبذة قصيرة (100 حرف)"});
+    const old = el("input", {type:"password", placeholder:"كلمة السر الحالية"});
+    const next = el("input", {type:"password", placeholder:"كلمة السر الجديدة"});
+    view.append(
+      el("div", {className:"card"}, el("h3", {textContent:"الحساب"}), "اسم المستخدم", name, "النبذة", bio, btn("حفظ", async () => {
+        const n = name.value.trim();
+        if (!n) return say("اكتب اسم المستخدم");
+        await saveUser({name:n, bio:bio.value.trim()});
+        await updateProfile(auth.currentUser, {displayName:n});
+        say("انحفظ");
+      }, "primary")),
+      el("div", {className:"card"}, el("h3", {textContent:"تغيير كلمة السر"}), old, next, btn("تغيير", async () => {
+        const user = auth.currentUser;
+        await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, old.value));
+        await updatePassword(user, next.value);
+        old.value = next.value = "";
+        say("تغيرت كلمة السر");
+      }, "primary"))
+    );
+  }
 };
-$("signup").onclick = async () => {
-  showError();
-  newName = $("name").value.trim();
-  if (!newName) return $("error").textContent = "اكتب اسمك أول";
+
+function route() {
+  subs.forEach(stop => stop());
+  subs = []; redraws = [];
+  $("view").replaceChildren();
+  $("side").hidden = true;
+  say();
+  if (!me || !users[me]) return;
+  let [page, id] = location.hash.slice(1).split("-");
+  if (!pages[page] || ((page === "u" || page === "chat") && !id)) page = "home";
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.hash === "#" + page));
+  pages[page]($("view"), id);
+  scrollTo(0, 0);
+}
+function chrome() {
+  $("mine").replaceChildren(avatar(me));
+  $("myprofile").href = "#u-" + me;
+  const count = notifs.filter(n => !n.read).length;
+  document.querySelector('nav a[href="#notifs"]').textContent = "الإشعارات" + (count ? " (" + count + ")" : "");
+}
+const refresh = () => { chrome(); redraws.forEach(f => f()); };
+
+onAuthStateChanged(auth, async user => {
+  globals.forEach(stop => stop());
+  globals = []; users = {}; ships = []; notifs = [];
+  me = user?.uid;
+  $("auth").hidden = !!user;
+  $("top").hidden = !user;
+  route();
+  if (!user) return;
   try {
-    const { user } = await createUserWithEmailAndPassword(auth, $("email").value, $("password").value);
-    await updateProfile(user, { displayName: newName });
-    await setDoc(doc(db, "users", user.uid), { name: newName, bio: "" });
-  } catch (e) { showError(e); }
+    const mine = doc(db, "users", me);
+    if (!(await getDoc(mine)).exists() && !signing) await setDoc(mine, {name:(user.displayName || "مستخدم").slice(0, 80), bio:"", photo:""});
+  } catch (e) { fail(e); }
+  let ready = false;
+  globals = [
+    onSnapshot(collection(db, "users"), s => {
+      users = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
+      if (!users[me]) return;
+      if (ready) return refresh();
+      ready = true;
+      chrome();
+      route();
+    }, fail),
+    onSnapshot(query(collection(db, "friendships"), where("users", "array-contains", me)), s => { ships = s.docs.map(d => ({id:d.id, ...d.data()})); refresh(); }, fail),
+    onSnapshot(query(collection(db, "users", me, "notifications"), orderBy("createdAt", "desc"), limit(30)), s => { notifs = s.docs.map(d => ({id:d.id, ...data(d)})); refresh(); }, fail)
+  ];
+});
+
+let joining = false;
+$("mode").onclick = () => {
+  joining = !joining;
+  $("name").hidden = !joining;
+  $("forgot").hidden = joining;
+  $("submit").textContent = joining ? "إنشاء الحساب" : "دخول";
+  $("mode").textContent = joining ? "عندي حساب، رجعني للدخول" : "إنشاء حساب جديد";
+  say();
 };
-$("logout").onclick = () => { newName = ""; location.hash = ""; signOut(auth); };
-$("home").onclick = () => location.hash = "";
-$("me").onclick = () => location.hash = "u-" + auth.currentUser.uid;
-$("bioform").onsubmit = async e => {
+$("authform").onsubmit = async e => {
   e.preventDefault();
-  showError();
-  const bio = $("bio").value.trim();
+  say();
+  const email = $("email").value.trim(), pass = $("password").value, name = $("name").value.trim();
   try {
-    await setDoc(doc(db, "users", auth.currentUser.uid), { name: myName(), bio });
-    $("pbio").textContent = bio;
-  } catch (err) { showError(err); }
+    if (!joining) return await signInWithEmailAndPassword(auth, email, pass);
+    if (!name) return say("اكتب اسم المستخدم");
+    signing = true;
+    const {user} = await createUserWithEmailAndPassword(auth, email, pass);
+    await updateProfile(user, {displayName:name});
+    await setDoc(doc(db, "users", user.uid), {name, bio:"", photo:""});
+  } catch (err) { fail(err); }
+  finally { signing = false; }
 };
-$("publish").onclick = async () => {
-  const text = $("text").value.trim();
-  if (!text) return;
-  showError();
-  $("text").value = "";
-  try {
-    await addDoc(collection(db, "posts"), { uid: auth.currentUser.uid, name: myName(), text, createdAt: serverTimestamp() });
-  } catch (e) { $("text").value = text; showError(e); }
+$("forgot").onclick = () => {
+  const email = $("email").value.trim();
+  if (!email) return say("اكتب إيميلك أول");
+  sendPasswordResetEmail(auth, email).then(() => say("إذا الإيميل مسجل رح يوصلك رابط، وشوف Spam")).catch(fail);
 };
-onAuthStateChanged(auth, render);
-window.addEventListener("hashchange", render);
+$("menu").onclick = () => $("side").hidden = !$("side").hidden;
+$("side").onclick = () => $("side").hidden = true;
+$("logout").onclick = () => { location.hash = ""; signOut(auth); };
+window.addEventListener("hashchange", route);
 </script>
 </body>
 </html>
