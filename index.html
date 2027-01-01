@@ -39,21 +39,36 @@ small{color:var(--soft);display:block}
 .actions{display:flex;border-top:1px solid var(--line)}.actions button{flex:1}
 .mine{background:var(--main);color:#fff;margin-inline-start:40px}.mine small{color:#fff}
 #msg{text-align:center;color:var(--main);font-weight:700;padding:0 10px}
+.seg button.on{background:var(--main);color:#fff}
+#loading{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.spin{width:64px;height:64px;border-radius:50%;border:5px solid var(--line);border-top-color:var(--main);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+article.card{position:relative}button.x{position:absolute;top:8px;left:8px;border:0;background:none;color:var(--soft);font-size:1.1rem}
+.av.sm{width:28px;height:28px;font-size:.8rem}
+.cm,.msg{display:flex;gap:6px;margin:8px 0}.reply{margin-inline-start:34px}
+.bubble{background:var(--line);border-radius:16px;padding:6px 12px;display:inline-block;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.cm .who{font-size:.8rem}
+.mini button{border:0;background:none;padding:2px 6px;font-size:.8rem;color:var(--soft)}
+.msg{align-items:flex-end;margin:4px 0}.msg.me{flex-direction:row-reverse}.msg.me .bubble{background:var(--main);color:#fff;cursor:pointer}.msg .bubble{cursor:pointer}
+.msg>.grow{display:flex;flex-direction:column;align-items:flex-start}.msg.me>.grow{align-items:flex-end}
+.send{position:sticky;bottom:0;background:var(--bg);padding:8px 0}
 </style>
 </head>
 <body>
 <div id="auth" hidden>
 <h1 class="brand">منصتي</h1>
-<form id="authform" class="card">
-<input id="name" maxlength="80" placeholder="اسم المستخدم" hidden>
-<input id="email" type="email" required placeholder="الإيميل" autocomplete="email">
-<input id="password" type="password" placeholder="كلمة السر">
+<div class="card">
+<div class="row seg"><button type="button" id="tabin" class="grow on">دخول</button><button type="button" id="tabup" class="grow">تسجيل حساب جديد</button></div>
+<form id="authform">
+<div id="step1"><input id="email" type="email" required placeholder="الإيميل" autocomplete="email"><input id="password" type="password" placeholder="كلمة السر"></div>
+<div id="step2" hidden><input id="first" maxlength="40" placeholder="الاسم"><input id="last" maxlength="39" placeholder="الكنية"><label>تاريخ الميلاد<input id="birth" type="date"></label></div>
 <button id="submit" class="primary">دخول</button>
+<button type="button" id="back" class="plain" hidden>رجوع</button>
 <button type="button" id="forgot" class="plain">نسيت كلمة السر؟</button>
-<hr>
-<button type="button" id="mode">إنشاء حساب جديد</button>
 </form>
 </div>
+</div>
+<div id="loading" role="status" hidden><div class="spin"></div><p id="loadtext"></p></div>
 <header id="top" hidden>
 <div class="bar"><button id="menu" class="plain" aria-label="القائمة">☰</button><span class="brand">منصتي</span><span id="mine"></span></div>
 <nav><a href="#home">اليوميات</a><a href="#friends">الأصدقاء</a><a href="#chats">المراسلات</a><a href="#notifs">الإشعارات</a></nav>
@@ -64,7 +79,7 @@ small{color:var(--soft);display:block}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove, query, where, orderBy, limit, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove, deleteField, query, where, orderBy, limit, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 const app = initializeApp({apiKey:"AIzaSyAx-9opPItKOBPfTwcFCNgxomcUqWJxV9c",authDomain:"social-5e0e6.firebaseapp.com",projectId:"social-5e0e6",storageBucket:"social-5e0e6.firebasestorage.app",messagingSenderId:"660171427069",appId:"1:660171427069:web:3ad3c946cf7390952f4294"});
 const auth = getAuth(app), db = getFirestore(app);
 auth.languageCode = "ar";
@@ -125,48 +140,69 @@ const saveUser = changes => {
   return setDoc(doc(db, "users", me), u);
 };
 
+const EMOJIS = ["👍","❤️","😂","😮","😢","😡"];
+function reactionUI(ref, map = {}) {
+  const all = Object.values(map);
+  const bar = el("span", {hidden:true}, ...EMOJIS.map(e => btn(e, () => updateDoc(ref, {["reactions." + me]:map[me] === e ? deleteField() : e}))));
+  const summary = all.length ? " " + [...new Set(all)].join("") + " " + all.length : "";
+  return [btn((map[me] || "تفاعل") + summary, () => { bar.hidden = !bar.hidden; }), bar];
+}
+function smallAvatar(id) { const a = avatar(id); a.classList.add("sm"); return a; }
 function postCard(id) {
   const ref = doc(db, "posts", id);
   const head = el("div", {className:"row"}), body = el("div"), list = el("div");
   const input = el("input", {placeholder:"اكتب تعليق", maxLength:500});
   const form = el("form", {className:"row"}, input, el("button", {className:"primary", textContent:"علّق"}));
   const area = el("div", {hidden:true}, list, form);
-  let p, opened = false;
+  let p, comments = [], replyTo = null;
   const like = btn("", async () => {
     const liked = (p.likes || []).includes(me);
     await updateDoc(ref, {likes:liked ? arrayRemove(me) : arrayUnion(me)});
     if (!liked) notify(p.uid, "like", "like_" + id + "_" + me);
   }, "plain");
-  const toggle = btn("تعليق", () => {
-    area.hidden = !area.hidden;
-    if (opened) return;
-    opened = true;
-    watch(query(collection(ref, "comments"), orderBy("createdAt")), s => list.replaceChildren(...s.docs.map(d => {
-      const c = data(d);
-      return el("div", {className:"quote"}, link(c.uid, c.name), el("small", {textContent:when(c.createdAt)}), el("div", {className:"text", textContent:c.text}),
-        (c.uid === me || p.uid === me) && btn("حذف", () => deleteDoc(d.ref), "plain"));
-    })));
-  }, "plain");
+  const toggle = btn("تعليق", () => { area.hidden = !area.hidden; }, "plain");
   const share = btn("مشاركة", async () => {
     const note = prompt("اكتب شي مع المشاركة (اختياري)", "");
     if (note === null) return;
-    const src = p.shared || {uid:p.uid, name:nameOf(p.uid, p.name), text:p.text};
-    await publish(note.trim().slice(0, 1000), src);
+    await publish(note.trim().slice(0, 1000), p.shared || {uid:p.uid, name:nameOf(p.uid, p.name), text:p.text});
     notify(p.uid, "share");
     say("تمت المشاركة");
   }, "plain");
+  const row = (c, isReply) => el("div", {className:"cm" + (isReply ? " reply" : "")}, smallAvatar(c.uid),
+    el("div", {className:"grow"},
+      el("div", {className:"bubble"}, link(c.uid, c.name), el("div", {textContent:c.text})),
+      el("div", {className:"mini"}, ...reactionUI(c.ref, c.reactions), btn("رد", () => {
+        replyTo = c.replyTo || c.id;
+        input.placeholder = "رد على " + nameOf(c.uid, c.name);
+        input.focus();
+      }), (c.uid === me || p.uid === me) && btn("حذف", () => deleteDoc(c.ref)))));
+  const drawComments = () => {
+    const ids = new Set(comments.map(c => c.id));
+    const tops = comments.filter(c => !ids.has(c.replyTo));
+    list.replaceChildren(...tops.flatMap(c => [row(c), ...comments.filter(r => r.replyTo === c.id).map(r => row(r, true))]));
+    toggle.textContent = "تعليق" + (comments.length ? " (" + comments.length + ")" : "");
+  };
   form.onsubmit = async e => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
+    const c = {uid:me, name:nameOf(me), text, createdAt:serverTimestamp()};
+    if (replyTo) c.replyTo = replyTo;
     input.value = "";
     try {
-      await addDoc(collection(ref, "comments"), {uid:me, name:nameOf(me), text, createdAt:serverTimestamp()});
+      await addDoc(collection(ref, "comments"), c);
+      replyTo = null;
+      input.placeholder = "اكتب تعليق";
       notify(p.uid, "comment");
     } catch (err) { input.value = text; fail(err); }
   };
-  const del = btn("حذف المنشور", () => confirm("أكيد بدك تحذفه؟") && deleteDoc(ref), "plain");
-  const box = el("article", {className:"card"}, head, body, el("div", {className:"actions"}, like, toggle, share), del, area);
+  const del = btn("✕", () => confirm("أكيد بدك تحذف المنشور؟") && deleteDoc(ref), "x");
+  del.title = "حذف المنشور";
+  const box = el("article", {className:"card"}, del, head, body, el("div", {className:"actions"}, like, toggle, share), area);
+  watch(query(collection(ref, "comments"), orderBy("createdAt")), s => {
+    comments = s.docs.map(d => ({id:d.id, ref:d.ref, ...data(d)}));
+    if (p) drawComments();
+  });
   const draw = () => {
     const liked = (p.likes || []).includes(me);
     head.replaceChildren(avatar(p.uid), el("div", {}, link(p.uid, p.name), el("small", {textContent:when(p.createdAt) + (p.shared ? " (شارك منشور)" : "")})));
@@ -175,6 +211,7 @@ function postCard(id) {
     like.textContent = (liked ? "♥" : "♡") + " أعجبني " + (p.likes?.length || "");
     like.classList.toggle("on", liked);
     del.hidden = p.uid !== me;
+    drawComments();
   };
   return {box, update:x => { p = x; draw(); }, draw:() => p && draw()};
 }
@@ -207,6 +244,11 @@ function feed(box, q) {
   });
 }
 
+async function removeChat(id) {
+  if (!confirm("تنحذف الدردشة من عندك بس. أكيد؟")) return;
+  await updateDoc(doc(db, "chats", pair(id).join("_")), {["cleared." + me]:serverTimestamp()});
+  location.hash = "chats";
+}
 function friendButtons(id) {
   const key = pair(id).join("_"), ref = doc(db, "friendships", key), f = ships.find(s => s.id === key);
   if (!f) return [btn("إضافة صديق", async () => {
@@ -254,11 +296,17 @@ const pages = {
   chats(view) {
     const box = el("div");
     let chats = [];
-    view.append(el("p", {textContent:"لتبدأ محادثة، افتح صفحة الشخص واضغط مراسلة."}), box);
-    const draw = () => box.replaceChildren(...chats.map(c => {
-      const id = c.users.find(u => u !== me);
-      return el("div", {className:"card row"}, avatar(id), el("a", {className:"who grow", href:"#chat-" + id}, el("div", {textContent:nameOf(id)}), el("small", {textContent:c.last})));
-    }));
+    view.append(el("h3", {textContent:"الدردشات"}), box);
+    const draw = () => {
+      const shown = chats.filter(c => !c.cleared?.[me] || c.createdAt?.toMillis() > c.cleared[me].toMillis());
+      box.replaceChildren(...shown.map(c => {
+        const id = c.users.find(u => u !== me);
+        const del = btn("حذف الدردشة", () => removeChat(id));
+        del.hidden = true;
+        return el("div", {className:"card row"}, avatar(id), el("a", {className:"who grow", href:"#chat-" + id}, el("div", {textContent:nameOf(id)}), el("small", {textContent:c.last + " | " + when(c.createdAt)})), del, btn("⋯", () => { del.hidden = !del.hidden; }, "plain"));
+      }));
+      if (!shown.length) box.textContent = "ما في دردشات. افتح صفحة شخص واضغط مراسلة.";
+    };
     redraws.push(draw);
     watch(query(collection(db, "chats"), where("users", "array-contains", me)), s => {
       chats = s.docs.map(data).sort(newest);
@@ -267,15 +315,30 @@ const pages = {
   },
   chat(view, id) {
     const ref = doc(db, "chats", pair(id).join("_"));
-    const box = el("div"), input = el("input", {placeholder:"اكتب رسالة", maxLength:1000});
-    const form = el("form", {className:"row"}, input, el("button", {className:"primary", textContent:"إرسال"}));
-    view.append(person(id), box, form);
-    watch(query(collection(ref, "messages"), orderBy("createdAt")), s => {
-      box.replaceChildren(...s.docs.map(d => {
-        const m = data(d);
-        return el("div", {className:"card" + (m.from === me ? " mine" : "")}, el("div", {className:"text", textContent:m.text}), el("small", {textContent:when(m.createdAt)}));
+    const box = el("div"), input = el("input", {placeholder:"Aa", maxLength:1000});
+    const form = el("form", {className:"row send"}, input, el("button", {className:"primary", textContent:"إرسال"}));
+    const del = btn("حذف الدردشة", () => removeChat(id));
+    del.hidden = true;
+    view.append(person(id, del, btn("⋯", () => { del.hidden = !del.hidden; }, "plain")), box, form);
+    let messages = [], cleared = 0;
+    const draw = () => box.replaceChildren(...messages.filter(m => m.createdAt.toMillis() > cleared).map(m => {
+      const mine = m.from === me;
+      const tools = el("div", {className:"mini", hidden:true}, ...reactionUI(m.ref, m.reactions), mine && btn("حذف الرسالة", async () => {
+        const last = m.id === messages.at(-1).id;
+        await deleteDoc(m.ref);
+        if (last) await updateDoc(ref, {last:"تم حذف رسالة"});
       }));
-      form.scrollIntoView({block:"end"});
+      const bubble = el("div", {className:"bubble", textContent:m.text, title:when(m.createdAt), onclick:() => { tools.hidden = !tools.hidden; }});
+      const chips = Object.values(m.reactions || {});
+      return el("div", {className:"msg" + (mine ? " me" : "")}, !mine && smallAvatar(id), el("div", {className:"grow"}, bubble, chips.length && el("small", {textContent:chips.join("")}), tools));
+    }));
+    redraws.push(draw);
+    watch(ref, s => { cleared = s.data()?.cleared?.[me]?.toMillis() || 0; draw(); });
+    watch(query(collection(ref, "messages"), orderBy("createdAt")), s => {
+      const grew = s.docs.length > messages.length;
+      messages = s.docs.map(d => ({id:d.id, ref:d.ref, ...data(d)}));
+      draw();
+      if (grew) form.scrollIntoView({block:"end"});
     });
     form.onsubmit = async e => {
       e.preventDefault();
@@ -283,7 +346,7 @@ const pages = {
       if (!text) return;
       input.value = "";
       try {
-        await setDoc(ref, {users:pair(id), last:text.slice(0, 80), createdAt:serverTimestamp()});
+        await setDoc(ref, {users:pair(id), last:text.slice(0, 80), createdAt:serverTimestamp()}, {merge:true});
         await addDoc(collection(ref, "messages"), {from:me, text, createdAt:serverTimestamp()});
       } catch (err) { input.value = text; fail(err); }
     };
@@ -391,28 +454,52 @@ onAuthStateChanged(auth, async user => {
   ];
 });
 
-let joining = false;
-$("mode").onclick = () => {
-  joining = !joining;
-  $("name").hidden = !joining;
+let joining = false, step = 1;
+function authView() {
+  $("tabin").classList.toggle("on", !joining);
+  $("tabup").classList.toggle("on", joining);
+  $("step1").hidden = step === 2;
+  $("step2").hidden = step !== 2;
+  $("back").hidden = step !== 2;
   $("forgot").hidden = joining;
-  $("submit").textContent = joining ? "إنشاء الحساب" : "دخول";
-  $("mode").textContent = joining ? "عندي حساب، رجعني للدخول" : "إنشاء حساب جديد";
+  $("submit").textContent = !joining ? "دخول" : step === 1 ? "التالي" : "إنشاء الحساب";
   say();
-};
+}
+$("tabin").onclick = () => { joining = false; step = 1; authView(); };
+$("tabup").onclick = () => { joining = true; step = 1; authView(); };
+$("back").onclick = () => { step = 1; authView(); };
 $("authform").onsubmit = async e => {
   e.preventDefault();
   say();
-  const email = $("email").value.trim(), pass = $("password").value, name = $("name").value.trim();
+  const email = $("email").value.trim(), pass = $("password").value;
+  const first = $("first").value.trim(), last = $("last").value.trim(), birth = $("birth").value;
+  if (!pass) return say("اكتب كلمة السر");
+  if (joining && step === 1) {
+    if (pass.length < 6) return say(errors["auth/weak-password"]);
+    step = 2;
+    return authView();
+  }
+  if (joining && !(first && last && birth)) return say("عبّي الاسم والكنية وتاريخ الميلاد");
+  $("loadtext").textContent = joining ? "جاري إنشاء حسابك…" : "جاري تسجيل الدخول…";
+  $("loading").hidden = false;
+  const wait = new Promise(done => setTimeout(done, 2000));
   try {
-    if (!joining) return await signInWithEmailAndPassword(auth, email, pass);
-    if (!name) return say("اكتب اسم المستخدم");
-    signing = true;
-    const {user} = await createUserWithEmailAndPassword(auth, email, pass);
-    await updateProfile(user, {displayName:name});
-    await setDoc(doc(db, "users", user.uid), {name, bio:"", photo:""});
-  } catch (err) { fail(err); }
-  finally { signing = false; }
+    if (!joining) await signInWithEmailAndPassword(auth, email, pass);
+    else {
+      signing = true;
+      const {user} = await createUserWithEmailAndPassword(auth, email, pass);
+      const name = first + " " + last;
+      await updateProfile(user, {displayName:name});
+      await setDoc(doc(db, "users", user.uid), {name, bio:"", photo:""});
+      await setDoc(doc(db, "users", user.uid, "private", "info"), {first, last, birth});
+    }
+    await wait;
+    $("authform").reset();
+    joining = false; step = 1; authView();
+  } catch (err) {
+    if (err.code === "auth/email-already-in-use") { step = 1; authView(); }
+    fail(err);
+  } finally { signing = false; $("loading").hidden = true; }
 };
 $("forgot").onclick = () => {
   const email = $("email").value.trim();
