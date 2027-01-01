@@ -444,7 +444,7 @@ const pages = {
           await setDoc(doc(db, "covers", me), {img});
           cover.style.backgroundImage = `url(${img})`;
         }), " ", el("a", {href:"#settings", textContent:"تعديل الاسم والنبذة"})
-      ] : (blocked.has(id) ? friendButtons(id) : [...friendButtons(id), btn("مراسلة", () => location.hash = "chat-" + id), btn("حظر", () => block(id), "plain"), btn("إبلاغ", () => report("user", id), "plain")])]));
+      ] : (blocked.has(id) ? friendButtons(id) : [...friendButtons(id), btn("مراسلة", () => location.hash = "chat-" + id), btn("حظر", () => block(id), "plain"), btn("إبلاغ", () => report("user", id), "plain")])));
     redraws.push(draw);
     draw();
     getDoc(doc(db, "covers", id)).then(c => { if (c.exists()) cover.style.backgroundImage = `url(${c.data().img})`; }).catch(fail);
