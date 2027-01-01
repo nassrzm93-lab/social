@@ -14,17 +14,30 @@ service cloud.firestore {
         && (!(me() in after) || after[me()] in ['👍', '❤️', '😂', '😮', '😢', '😡']);
     }
 
+    function isFriend(u) {
+      let id = me() < u ? me() + '_' + u : u + '_' + me();
+      return exists(/databases/$(database)/documents/friendships/$(id))
+        && get(/databases/$(database)/documents/friendships/$(id)).data.status == 'accepted';
+    }
+    function isBlocked(u) {
+      return exists(/databases/$(database)/documents/users/$(me())/blocks/$(u))
+        || exists(/databases/$(database)/documents/users/$(u)/blocks/$(me()));
+    }
+    function canSee(p) { return p.uid == me() || p.aud == 'public' || isFriend(p.uid); }
+    function post(id) { return get(/databases/$(database)/documents/posts/$(id)).data; }
+
     match /posts/{postId} {
-      allow read: if signedIn();
+      allow read: if signedIn() && canSee(resource.data);
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'createdAt', 'shared'])
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'createdAt', 'shared', 'img', 'aud'])
         && request.resource.data.uid == me()
         && str(request.resource.data.name, 80)
         && str(request.resource.data.text, 1000)
-        && (request.resource.data.text.size() > 0 || 'shared' in request.resource.data)
+        && str(request.resource.data.get('img', ''), 600000)
+        && request.resource.data.aud in ['public', 'friends']
+        && (request.resource.data.text.size() > 0 || 'shared' in request.resource.data || 'img' in request.resource.data)
         && request.resource.data.createdAt == request.time;
-      // each user may only add or remove their own like
-      allow update: if signedIn()
+      allow update: if signedIn() && canSee(resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
         && request.resource.data.likes is list
         && request.resource.data.likes.size() == request.resource.data.likes.toSet().size()
@@ -33,8 +46,8 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == me();
 
       match /comments/{commentId} {
-        allow read: if signedIn();
-        allow create: if signedIn()
+        allow read: if signedIn() && canSee(post(postId));
+        allow create: if signedIn() && canSee(post(postId)) && !isBlocked(post(postId).uid)
           && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'createdAt', 'replyTo'])
           && request.resource.data.uid == me()
           && str(request.resource.data.name, 80)
@@ -54,6 +67,10 @@ service cloud.firestore {
         && str(request.resource.data.name, 80)
         && str(request.resource.data.bio, 100)
         && str(request.resource.data.photo, 60000);
+
+      match /blocks/{otherId} {
+        allow read, write: if signedIn() && me() == userId;
+      }
 
       match /private/{docId} {
         allow read, write: if signedIn() && me() == userId;
@@ -84,28 +101,40 @@ service cloud.firestore {
         && me() in request.resource.data.users
         && request.resource.data.to in request.resource.data.users
         && request.resource.data.to != me()
-        && request.resource.data.status == 'pending';
+        && request.resource.data.status == 'pending'
+        && !isBlocked(request.resource.data.to);
       allow update: if signedIn() && resource.data.to == me()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status == 'accepted';
       allow delete: if signedIn() && me() in resource.data.users;
     }
 
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['from', 'type', 'target', 'reason', 'createdAt'])
+        && request.resource.data.from == me()
+        && str(request.resource.data.reason, 500);
+    }
+
     match /chats/{chatId} {
+      function other() { return chatId.split('_')[0] == me() ? chatId.split('_')[1] : chatId.split('_')[0]; }
       allow get: if inChat(chatId);
       allow list: if signedIn() && me() in resource.data.users;
-      allow create: if inChat(chatId)
+      allow create: if inChat(chatId) && !isBlocked(other())
         && request.resource.data.users.join('_') == chatId;
       allow update: if inChat(chatId)
         && request.resource.data.users.join('_') == chatId
-        && request.resource.data.get('cleared', {}).diff(resource.data.get('cleared', {})).affectedKeys().hasOnly([me()]);
+        && request.resource.data.get('cleared', {}).diff(resource.data.get('cleared', {})).affectedKeys().hasOnly([me()])
+        && request.resource.data.get('read', {}).diff(resource.data.get('read', {})).affectedKeys().hasOnly([me()])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt']) || !isBlocked(other()));
 
       match /messages/{messageId} {
         allow read: if inChat(chatId);
-        allow create: if inChat(chatId)
-          && request.resource.data.keys().hasOnly(['from', 'text', 'createdAt'])
+        allow create: if inChat(chatId) && !isBlocked(other())
+          && request.resource.data.keys().hasOnly(['from', 'text', 'createdAt', 'img'])
           && request.resource.data.from == me()
-          && str(request.resource.data.text, 1000);
+          && str(request.resource.data.text, 1000)
+          && str(request.resource.data.get('img', ''), 600000);
         allow update: if inChat(chatId) && ownReaction();
         allow delete: if inChat(chatId) && resource.data.from == me();
       }
